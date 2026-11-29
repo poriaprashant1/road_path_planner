@@ -1,0 +1,164 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,graphicx,booktabs,cite,url}
+\usepackage[T1]{fontenc}
+\begin{document}
+\title{Heuristic Path Planning on Occupancy Grids Extracted from Road-Scene Segmentation: A Comparison of BFS, Greedy Best-First and A*}
+\author{\IEEEauthorblockN{Prashant Poria}
+\IEEEauthorblockA{B.Tech Computer Science and Engineering (AI \& ML)\\
+Lovely Professional University, Punjab, India\\
+Reg. No. 12526804 \quad prashantporia3004@gmail.com}}
+\maketitle
+
+\begin{abstract}
+Navigation logic designed for structured highways is poorly suited to roads without lane markings and with irregular obstacles. We build a pipeline that converts a drivable-area annotation of a road image into an occupancy grid with a safety margin and plans a path with Breadth-First Search (BFS), Greedy Best-First Search and A*. On <<N>> annotated scenes from <<DATASET>>, all three planners succeed on <<SR>>\% of scenes, as expected for complete algorithms. A* with the Manhattan heuristic returns paths of the same length as BFS in every solved scene while expanding a mean of <<A_NODES>> nodes against <<B_NODES>>, a <<REDUCTION>>\% reduction in the mean. Greedy search expands <<G_NODES>> nodes on average but returns a longer path in <<G_SUB>>\% of solved scenes. We also measure the effect of the heuristic, tie-breaking, a clearance penalty, 8-connectivity and the grid-extraction settings.<<SCOPE_ABS>>
+\end{abstract}
+\begin{IEEEkeywords}
+path planning, A* search, occupancy grid, heuristic search, autonomous vehicles, unstructured roads
+\end{IEEEkeywords}
+
+\section{Introduction}
+Many Indian roads lack lane markings and carry mixed traffic, so a planner cannot assume lanes and must reason about the free space actually visible. The India Driving Dataset (IDD) was released to study exactly such unconstrained environments~\cite{idd}. The problem addressed here follows Smart India Hackathon 2026 problem statement SIH26037, on adaptive path planning and collision avoidance on unstructured Indian roads. We treat a deliberately narrow part of it: single-frame, static, grid-based planning.
+
+The question is what a heuristic buys. BFS finds shortest paths on unit-cost graphs without any knowledge of the goal's position~\cite{lee}. A* adds a heuristic estimate of the remaining cost and keeps optimality when that estimate is admissible~\cite{hart}. Greedy search uses the estimate alone. Our contributions are: (i) a reproducible pipeline from segmentation annotation to collision-checked path; (ii) a comparison on <<N>> real scenes of success rate, path length, node expansions, planning time and obstacle clearance; and (iii) an ablation showing that the benefit of A* depends strongly on heuristic choice and tie-breaking.
+
+\section{Related Work}
+Dijkstra's algorithm computes minimum-cost paths in graphs with non-negative edge costs~\cite{dijkstra}, and Lee's wave-expansion method applies breadth-first propagation to grid routing~\cite{lee}. Hart \emph{et al.} introduced A* and the conditions for its optimality~\cite{hart}. Incremental variants such as D* Lite reuse earlier search effort when the map changes~\cite{dstar}. Theta* removes the restriction to grid-edge headings~\cite{theta}, and standard grid benchmarks support comparisons between pathfinding methods~\cite{sturtevant}.
+
+Occupancy grids represent space as cells holding occupancy information and are long established in robot perception~\cite{elfes}. For road vehicles, Paden \emph{et al.} survey planning and control techniques~\cite{paden}. Dolgov \emph{et al.} extend A* to continuous vehicle states (hybrid A*) for semi-structured environments, producing drivable trajectories~\cite{dolgov}. Ram\'irez-Robles \emph{et al.} study real-time planning for off-road driving~\cite{offroad}. Drivable area is commonly obtained by semantic segmentation, for example with encoder--decoder networks such as SegNet~\cite{segnet}, trained on datasets including CamVid~\cite{camvid}, Cityscapes~\cite{cityscapes} and IDD~\cite{idd}. Our work does not propose a new planner; it measures classical planners on grids derived from real road annotations.
+
+\section{Method}
+\subsection{Data}
+<<DATA_TEXT>>
+
+\subsection{Occupancy-Grid Extraction}
+The annotation is reduced to a binary mask $M$ (drivable or not) and divided into $90\times120$ cells. Cell $c$ is free if the drivable fraction of its area is at least $\tau=0.8$. Blocked cells are then dilated by one cell in all eight directions to give a safety margin. Fig.~\ref{fig:pipe} shows the stages. The grid lies in the image plane: no camera calibration or inverse-perspective mapping is applied, so one cell covers more ground far from the camera than near it.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{fig_pipeline.pdf}
+\caption{Grid extraction for one scene. In (c), white cells are free, grey cells are the safety margin and black cells are non-drivable.}
+\label{fig:pipe}
+\end{figure*}
+
+\subsection{Start and Goal}
+The start is the free cell in the lowest free row that is closest to the image's centre column. The goal is the centre of the widest free run in the highest row containing a run of at least three cells. Connectivity between them is deliberately not checked, so a scene fails when the margin-inflated free space is disconnected between the two cells. A scene without a valid start or goal counts as a failure (<<SKIPPED>> such scenes here).
+
+\subsection{Search Algorithms}
+All planners use 4-connected moves of unit cost in the main experiment. A* orders the frontier by
+\begin{equation}
+f(n)=g(n)+h(n),\qquad h(n)=|r_n-r_g|+|c_n-c_g|,
+\end{equation}
+where $g(n)$ is the cost from the start and $(r,c)$ are cell indices. Manhattan distance never overestimates the 4-connected cost and is consistent, so A* returns an optimal path~\cite{hart}. Equal $f$ values are resolved in favour of smaller $h$. Greedy Best-First orders the frontier by $h(n)$ only. BFS uses a first-in, first-out queue. All three stop when the goal is expanded, so node counts are comparable.
+
+We evaluate these variants: A* with $h=0$ (uniform-cost search), with Euclidean $h$, and with first-in, first-out tie-breaking; 8-connected versions with diagonal cost $\sqrt2$, octile $h$ and no corner cutting; and a clearance-aware A* that adds to each entered cell the penalty
+\begin{equation}
+p(n)=\max\bigl(0,\;4-d(n)\bigr),
+\end{equation}
+where $d(n)$ is the Euclidean distance in cells to the nearest non-drivable cell. Because $p(n)\ge0$, the Manhattan heuristic remains admissible for this penalised cost.
+
+\subsection{Metrics and Verification}
+We report success rate over all scenes and, over solved scenes, mean path length (cells), nodes expanded, planning time and turns (changes of step direction). Clearance is the minimum of $d(n)$ along a path, averaged over scenes; the image border is not counted as an obstacle. Time covers search only (not grid extraction) and is the median of <<REPEATS>> runs per scene, in pure Python <<PY>> on a single <<MACHINE>> machine. Every returned path is checked for legal moves and blocked cells. A* lengths are asserted equal to BFS lengths in every scene, and separate randomised tests compare path lengths with SciPy's shortest-path routine.
+
+\section{Results}
+\subsection{Main Comparison}
+Table~\ref{tab:main} gives the main results. The success rate is identical because all three searches are complete on a finite grid: each fails only when no path exists. BFS is the mandatory baseline, with a success rate of <<SR>>\% (<<NSUCC>> of <<N>> scenes).
+
+\begin{table*}[t]
+\centering
+\caption{Main comparison, 4-connected grid (means over solved scenes)}
+\label{tab:main}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Planner & Success (\%) & Length (cells) & Nodes expanded & Time (ms) & Min. clearance & Mean clearance & Turns\\
+\midrule
+<<MAIN_ROWS>>
+\bottomrule
+\end{tabular}
+\end{table*}
+
+A* expanded fewer nodes than BFS in <<FEWER>>\% of solved scenes. The median per-scene ratio of A* to BFS expansions was <<MED>>\% (interquartile range <<Q1>>--<<Q3>>\%). Mean planning time fell from <<B_MS>> to <<A_MS>>~ms, a factor of <<SPEED>>. The speed-up is smaller than the reduction in nodes because each A* expansion also computes the heuristic and maintains a priority queue. Equal length does not imply an identical cell sequence, since grids often contain many shortest paths.
+
+Greedy search was fastest but not optimal: its path was longer than the optimum in <<G_SUB>>\% of solved scenes, by <<G_MEAN>>\% on average over all solved scenes and by <<G_MAX>>\% in the worst case. Fig.~\ref{fig:search} illustrates the three behaviours and Fig.~\ref{fig:nodes} shows the distribution of node counts.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{fig_search.pdf}
+\caption{Expanded cells (blue) and returned paths on one scene, chosen from those where Greedy is 5--30\% longer than optimal. Circle: start; star: goal.}
+\label{fig:search}
+\end{figure*}
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig_nodes.pdf}
+\caption{Distribution of nodes expanded per solved scene.}
+\label{fig:nodes}
+\end{figure}
+
+\subsection{What the Heuristic and Its Details Buy}
+Table~\ref{tab:abl} isolates the design choices. With $h=0$, A* loses its advantage and expands <<Z_NODES>> nodes, while running slower than BFS because of priority-queue overhead. Euclidean distance is admissible but weaker than Manhattan distance on a 4-connected grid; it expands <<E_NODES>> nodes and produces <<E_TURNS>> turns per path against <<A_TURNS>>, following staircase-like routes. Changing only the tie-breaking rule to first-in, first-out raises expansions from <<A_NODES>> to <<F_NODES>>. Many cells share the optimal $f$ value on open road, and preferring small $h$ drives the search towards the goal instead of sweeping that whole plateau.
+
+\begin{table}[t]
+\centering
+\caption{Ablation (means over solved scenes)}
+\label{tab:abl}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Variant & Length & Nodes & ms & Min. clr. & Turns\\
+\midrule
+<<ABL_ROWS>>
+\bottomrule
+\end{tabular}
+\\[2pt]\footnotesize Success rate is <<SR>>\% for every variant. Prefix 8: 8-connected.
+\end{table}
+
+\subsection{Clearance and Connectivity}
+The clearance penalty changed mean minimum clearance from <<A_CLR>> to <<C_CLR>> cells, with mean length changing from <<A_LEN>> to <<C_LEN>> and expansions rising to <<C_NODES>>. The gain in the minimum is small. A likely reason is that this value is set at narrow points or endpoints that no route can avoid, although we did not measure this; mean clearance along the path changed from <<A_MCLR>> to <<C_MCLR>> cells.
+
+With 8-connectivity BFS minimises the number of moves, not Euclidean length, so it is no longer guaranteed optimal under $\sqrt2$ diagonal costs. A* with the octile heuristic gave a mean length of <<A8_LEN>> against <<B8_LEN>> for BFS, with <<A8_NODES>> against <<B8_NODES>> expansions.
+
+\subsection{Sensitivity to Grid Extraction}
+Table~\ref{tab:sens} varies one setting at a time. Start and goal are recomputed for each setting, so success rates reflect both connectivity and where the goal falls; they need not change monotonically. The inflation radius and goal-run width are measured in cells, so changing resolution also changes their physical size. Node counts of different resolutions are therefore not directly comparable, although A* remained far below BFS in every setting.
+
+\begin{table}[t]
+\centering
+\caption{Sensitivity to extraction settings}
+\label{tab:sens}
+\begin{tabular}{lrrr}
+\toprule
+Setting & Success (\%) & BFS nodes & A* nodes\\
+\midrule
+<<SENS_ROWS>>
+\bottomrule
+\end{tabular}
+\\[2pt]\footnotesize Default: $90\times120$ grid, $\tau=0.8$, inflation 1.
+\end{table}
+
+\section{Discussion and Limitations}
+For this task, A* with a consistent heuristic and goal-directed tie-breaking is the best of the three: it matches the optimal length of BFS at a small fraction of the search effort. Greedy search is reasonable only where occasional detours are acceptable. The following limits apply.
+\begin{itemize}
+\item <<LIMIT_DATA>>
+\item Masks come from human annotation. Errors from a learned segmentation model are not included, so results describe planning under ideal perception.
+\item Planning is in image coordinates. Lengths and clearances are in cells, not metres.
+\item The planner ignores vehicle kinematics: turning radius, heading and speed. A collision-free grid path is not necessarily one a vehicle can follow. Hybrid A*~\cite{dolgov} addresses this.
+\item Each frame is planned independently and obstacles are static, so no claim about dynamic collision avoidance is made.
+\item Timings are from an interpreted implementation and indicate relative cost only.
+\end{itemize}
+
+\section{Conclusion}
+We converted road-scene annotations into occupancy grids and compared BFS, Greedy Best-First and A* on <<N>> scenes. All solved <<SR>>\%. A* kept the BFS path length while reducing mean node expansions by <<REDUCTION>>\%; Greedy expanded slightly <<GVA>> nodes than A* but lost optimality in <<G_SUB>>\% of solved scenes. Future work includes <<FUTURE>>inverse-perspective mapping, predicted rather than annotated masks, kinematically feasible planning and replanning across video frames with D* Lite~\cite{dstar}.
+
+\begin{thebibliography}{99}
+\bibitem{idd} G. Varma, A. Subramanian, A. Namboodiri, M. Chandraker, and C. V. Jawahar, ``IDD: A dataset for exploring problems of autonomous navigation in unconstrained environments,'' in \emph{Proc. IEEE Winter Conf. Appl. Comput. Vis. (WACV)}, 2019, pp. 1743--1751.
+\bibitem{hart} P. E. Hart, N. J. Nilsson, and B. Raphael, ``A formal basis for the heuristic determination of minimum cost paths,'' \emph{IEEE Trans. Syst. Sci. Cybern.}, vol. 4, no. 2, pp. 100--107, 1968.
+\bibitem{dijkstra} E. W. Dijkstra, ``A note on two problems in connexion with graphs,'' \emph{Numer. Math.}, vol. 1, pp. 269--271, 1959.
+\bibitem{lee} C. Y. Lee, ``An algorithm for path connections and its applications,'' \emph{IRE Trans. Electron. Comput.}, vol. EC-10, no. 3, pp. 346--365, 1961.
+\bibitem{dstar} S. Koenig and M. Likhachev, ``D* Lite,'' in \emph{Proc. 18th Nat. Conf. Artif. Intell. (AAAI)}, 2002, pp. 476--483.
+\bibitem{theta} K. Daniel, A. Nash, S. Koenig, and A. Felner, ``Theta*: Any-angle path planning on grids,'' \emph{J. Artif. Intell. Res.}, vol. 39, pp. 533--579, 2010.
+\bibitem{sturtevant} N. R. Sturtevant, ``Benchmarks for grid-based pathfinding,'' \emph{IEEE Trans. Comput. Intell. AI Games}, vol. 4, no. 2, pp. 144--148, 2012.
+\bibitem{elfes} A. Elfes, ``Using occupancy grids for mobile robot perception and navigation,'' \emph{Computer}, vol. 22, no. 6, pp. 46--57, 1989.
+\bibitem{paden} B. Paden, M. \v{C}\'ap, S. Z. Yong, D. Yershov, and E. Frazzoli, ``A survey of motion planning and control techniques for self-driving urban vehicles,'' \emph{IEEE Trans. Intell. Veh.}, vol. 1, no. 1, pp. 33--55, 2016.
+\bibitem{dolgov} D. Dolgov, S. Thrun, M. Montemerlo, and J. Diebel, ``Path planning for autonomous vehicles in unknown semi-structured environments,'' \emph{Int. J. Robot. Res.}, vol. 29, no. 5, pp. 485--501, 2010.
+\bibitem{offroad} E. Ram\'irez-Robles, O. Starostenko, and V. Alarc\'on-Aquino, ``Real-time path planning for autonomous vehicle off-road driving,'' \emph{PeerJ Comput. Sci.}, vol. 10, e2209, 2024.
+\bibitem{segnet} V. Badrinarayanan, A. Kendall, and R. Cipolla, ``SegNet: A deep convolutional encoder-decoder architecture for image segmentation,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 39, no. 12, pp. 2481--2495, 2017.
+\bibitem{camvid} G. J. Brostow, J. Fauqueur, and R. Cipolla, ``Semantic object classes in video: A high-definition ground truth database,'' \emph{Pattern Recognit. Lett.}, vol. 30, no. 2, pp. 88--97, 2009.
+\bibitem{cityscapes} M. Cordts \emph{et al.}, ``The Cityscapes dataset for semantic urban scene understanding,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2016, pp. 3213--3223.
+\end{thebibliography}
+\end{document}
