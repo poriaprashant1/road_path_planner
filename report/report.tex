@@ -160,6 +160,10 @@ For this task, A* with a consistent heuristic and goal-directed tie-breaking is 
 \section{Conclusion}
 We converted road-scene annotations into occupancy grids and compared BFS, Greedy Best-First and A* on 701 scenes. All solved 98.4\%. A* kept the BFS path length while reducing mean node expansions by 96.9\%; Greedy expanded slightly fewer nodes than A* but lost optimality in 19.6\% of solved scenes. Future work includes evaluation on IDD, inverse-perspective mapping, predicted rather than annotated masks, kinematically feasible planning and replanning across video frames with D* Lite~\cite{dstar}.
 
+\section*{Code and Demonstration}
+Source code: \textbf{[link to be added]}\\
+Live demo: \textbf{[link to be added]}
+
 \begin{thebibliography}{99}
 \bibitem{idd} G. Varma, A. Subramanian, A. Namboodiri, M. Chandraker, and C. V. Jawahar, ``IDD: A dataset for exploring problems of autonomous navigation in unconstrained environments,'' in \emph{Proc. IEEE Winter Conf. Appl. Comput. Vis. (WACV)}, 2019, pp. 1743--1751.
 \bibitem{hart} P. E. Hart, N. J. Nilsson, and B. Raphael, ``A formal basis for the heuristic determination of minimum cost paths,'' \emph{IEEE Trans. Syst. Sci. Cybern.}, vol. 4, no. 2, pp. 100--107, 1968.

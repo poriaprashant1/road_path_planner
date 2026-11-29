@@ -49,7 +49,21 @@ else:
     dataset, scope, future = "the India Driving Dataset", "", ""
     limit = f"The evaluation covers only the {M['n_scenes']} scenes used here, not every Indian road condition."
 
+links = json.loads(Path("links.json").read_text())
+
+
+def link(url):
+    return r"\url{" + url + "}" if url else r"\textbf{[link to be added]}"
+
+
+availability = ("\\section*{Code and Demonstration}\n"
+                "Source code: " + link(links.get("repo")) + r"\\" + "\n"
+                "Live demo: " + link(links.get("demo")))
+if not all(links.get(k) for k in ("repo", "demo")):
+    print("NOTE: fill in links.json, then rebuild the report")
+
 values = {
+    "LINKS": availability,
     "N": M["n_scenes"], "DATASET": dataset, "SCOPE_ABS": scope, "DATA_TEXT": data,
     "LIMIT_DATA": limit, "FUTURE": future, "SKIPPED": M["no_start_goal"],
     "REPEATS": M["repeats"], "PY": M["python"], "MACHINE": M["machine"].replace("_", r"\_"),

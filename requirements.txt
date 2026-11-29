@@ -1,5 +1,7 @@
 numpy
 scipy
 Pillow
+pandas
+streamlit>=1.50
 matplotlib>=3.9
 pytest
